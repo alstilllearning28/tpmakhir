@@ -9,8 +9,8 @@ class PokemonController extends ChangeNotifier {
   bool _isLoading = false;
   bool _isSearching = false;
   String? _error;
-  int _offset = 0;
-  static const int _limit = 20;
+  int _currentPage = 1;
+  static const int _pageSize = 20;
   bool _hasMore = true;
 
   List<PokemonModel> get pokemonList => _pokemonList;
@@ -21,7 +21,7 @@ class PokemonController extends ChangeNotifier {
   String? get error => _error;
   bool get hasMore => _hasMore;
 
-  /// Load initial Pokemon list
+  /// Load initial TCG card list
   Future<void> loadPokemon() async {
     if (_isLoading) return;
     _isLoading = true;
@@ -29,48 +29,39 @@ class PokemonController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final list = await ApiService.getPokemonList(offset: 0, limit: _limit);
-      final details = <PokemonModel>[];
-      for (final p in list) {
-        final url = p['url'] as String;
-        final id = int.parse(url.split('/').where((s) => s.isNotEmpty).last);
-        details.add(await ApiService.getPokemonDetail(id));
-      }
-      _pokemonList = details;
-      _offset = _limit;
-      _hasMore = list.length == _limit;
+      final cards = await ApiService.getCardList(page: 1, pageSize: _pageSize);
+      _pokemonList = cards;
+      _currentPage = 1;
+      _hasMore = cards.length == _pageSize;
     } catch (e) {
-      _error = 'Gagal memuat data: \$e';
+      _error = 'Gagal memuat kartu: $e';
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Load more Pokemon (pagination)
+  /// Load more cards (pagination)
   Future<void> loadMore() async {
     if (_isLoading || !_hasMore) return;
     _isLoading = true;
     notifyListeners();
 
     try {
-      final list = await ApiService.getPokemonList(offset: _offset, limit: _limit);
-      for (final p in list) {
-        final url = p['url'] as String;
-        final id = int.parse(url.split('/').where((s) => s.isNotEmpty).last);
-        _pokemonList.add(await ApiService.getPokemonDetail(id));
-      }
-      _offset += _limit;
-      _hasMore = list.length == _limit;
+      _currentPage++;
+      final cards = await ApiService.getCardList(page: _currentPage, pageSize: _pageSize);
+      _pokemonList.addAll(cards);
+      _hasMore = cards.length == _pageSize;
     } catch (e) {
-      _error = 'Gagal memuat lebih banyak: \$e';
+      _error = 'Gagal memuat lebih banyak: $e';
+      _currentPage--; // revert page on error
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Search Pokemon by name
+  /// Search TCG cards by name
   Future<void> search(String query) async {
     if (query.trim().isEmpty) {
       _searchResults = [];
@@ -83,25 +74,25 @@ class PokemonController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _searchResults = await ApiService.searchPokemon(query.trim());
+      _searchResults = await ApiService.searchCards(query.trim());
     } catch (e) {
-      _error = 'Gagal mencari: \$e';
+      _error = 'Gagal mencari: $e';
     } finally {
       _isSearching = false;
       notifyListeners();
     }
   }
 
-  /// Get a specific Pokemon by ID
-  Future<void> getPokemonDetail(int id) async {
+  /// Get a specific card by ID (String, e.g. "swsh4-25")
+  Future<void> getPokemonDetail(String id) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
-      _selectedPokemon = await ApiService.getPokemonDetail(id);
+      _selectedPokemon = await ApiService.getCardDetail(id);
     } catch (e) {
-      _error = 'Gagal memuat detail: \$e';
+      _error = 'Gagal memuat detail: $e';
     } finally {
       _isLoading = false;
       notifyListeners();

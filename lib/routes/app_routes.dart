@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../main.dart';
 import '../view/login_page.dart';
 import '../view/register_page.dart';
 import '../view/biometric_page.dart';
@@ -16,8 +17,10 @@ import '../view/saran_kesan_page.dart';
 import '../view/currency_page.dart';
 import '../view/timezone_page.dart';
 import '../view/mini_game_page.dart';
+import '../view/event_page.dart';
 
 class AppRoutes {
+  static const String splash = '/';
   static const String login = '/login';
   static const String register = '/register';
   static const String biometric = '/biometric';
@@ -35,9 +38,12 @@ class AppRoutes {
   static const String currency = '/currency';
   static const String timezone = '/timezone';
   static const String miniGame = '/mini-game';
+  static const String events = '/events';
 
   static Route<dynamic> generateRoute(RouteSettings settings) {
     switch (settings.name) {
+      case splash:
+        return MaterialPageRoute(builder: (_) => const SessionSplashPage());
       case login:
         return MaterialPageRoute(builder: (_) => const LoginPage());
       case register:
@@ -53,8 +59,8 @@ class AppRoutes {
       case search:
         return MaterialPageRoute(builder: (_) => const SearchPage());
       case detail:
-        final pokemonId = settings.arguments as int? ?? 1;
-        return MaterialPageRoute(builder: (_) => DetailCardPage(pokemonId: pokemonId));
+        final cardId = settings.arguments as String? ?? '';
+        return MaterialPageRoute(builder: (_) => DetailCardPage(cardId: cardId));
       case scan:
         return MaterialPageRoute(builder: (_) => const ScanPage());
       case map:
@@ -73,6 +79,8 @@ class AppRoutes {
         return MaterialPageRoute(builder: (_) => const TimezonePage());
       case miniGame:
         return MaterialPageRoute(builder: (_) => const MiniGamePage());
+      case events:
+        return MaterialPageRoute(builder: (_) => const EventPage());
       default:
         return MaterialPageRoute(builder: (_) => const LoginPage());
     }

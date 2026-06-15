@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
 
 class CurrencyController extends ChangeNotifier {
   // Exchange rates (relative to USD)
-  final Map<String, double> _rates = {
+  Map<String, double> _rates = {
     'USD': 1.0,
     'IDR': 15850.0,
     'JPY': 149.5,
@@ -29,11 +30,17 @@ class CurrencyController extends ChangeNotifier {
   String _fromCurrency = 'USD';
   String _toCurrency = 'IDR';
   double _amount = 1.0;
+  bool _isLoadingRates = false;
+  DateTime? _lastUpdated;
+  String? _rateError;
 
   String get fromCurrency => _fromCurrency;
   String get toCurrency => _toCurrency;
   double get amount => _amount;
   Map<String, double> get rates => _rates;
+  bool get isLoadingRates => _isLoadingRates;
+  DateTime? get lastUpdated => _lastUpdated;
+  String? get rateError => _rateError;
 
   double get convertedAmount {
     final fromRate = _rates[_fromCurrency] ?? 1.0;
@@ -45,6 +52,27 @@ class CurrencyController extends ChangeNotifier {
     final fromRate = _rates[from] ?? 1.0;
     final toRate = _rates[to] ?? 1.0;
     return (amount / fromRate) * toRate;
+  }
+
+  /// Fetch realtime exchange rates from API
+  Future<void> fetchRates() async {
+    if (_isLoadingRates) return;
+    _isLoadingRates = true;
+    _rateError = null;
+    notifyListeners();
+
+    try {
+      final fetchedRates = await ApiService.getExchangeRates('USD');
+      if (fetchedRates.isNotEmpty) {
+        _rates = fetchedRates;
+        _lastUpdated = DateTime.now();
+      }
+    } catch (e) {
+      _rateError = 'Gagal memuat kurs: $e';
+    } finally {
+      _isLoadingRates = false;
+      notifyListeners();
+    }
   }
 
   void setFromCurrency(String currency) {

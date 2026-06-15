@@ -54,12 +54,12 @@ class DatabaseService {
       Hive.box<CollectionModel>(collectionBoxName);
 
   static Future<void> addToCollection(CollectionModel item) async {
-    final key = '${item.ownerUsername}_${item.pokemonId}';
+    final key = '${item.ownerUsername}_${item.cardId}';
     await collectionBox.put(key, item);
   }
 
-  static Future<void> removeFromCollection(String username, int pokemonId) async {
-    final key = '${username}_$pokemonId';
+  static Future<void> removeFromCollection(String username, String cardId) async {
+    final key = '${username}_$cardId';
     await collectionBox.delete(key);
   }
 
@@ -70,13 +70,13 @@ class DatabaseService {
       ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
   }
 
-  static bool isInCollection(String username, int pokemonId) {
-    final key = '${username}_$pokemonId';
+  static bool isInCollection(String username, String cardId) {
+    final key = '${username}_$cardId';
     return collectionBox.containsKey(key);
   }
 
-  static Future<void> toggleFavorite(String username, int pokemonId) async {
-    final key = '${username}_$pokemonId';
+  static Future<void> toggleFavorite(String username, String cardId) async {
+    final key = '${username}_$cardId';
     final item = collectionBox.get(key);
     if (item != null) {
       item.isFavorite = !item.isFavorite;

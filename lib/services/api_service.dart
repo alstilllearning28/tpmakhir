@@ -3,96 +3,95 @@ import 'package:http/http.dart' as http;
 import '../models/pokemon_model.dart';
 
 class ApiService {
-  static const String _baseUrl = 'https://pokeapi.co/api/v2';
+  static const String _baseUrl = 'https://api.pokemontcg.io/v2';
 
-  /// Fetch a list of Pokemon (paginated)
-  static Future<List<Map<String, dynamic>>> getPokemonList({
-    int offset = 0,
-    int limit = 20,
+  // TODO: Replace with your actual API key from https://dev.pokemontcg.io
+  static const String _apiKey = 'YOUR_API_KEY_HERE';
+
+  static Map<String, String> get _headers => {
+        'X-Api-Key': _apiKey,
+        'Content-Type': 'application/json',
+      };
+
+  /// Fetch a paginated list of TCG cards
+  static Future<List<PokemonModel>> getCardList({
+    int page = 1,
+    int pageSize = 20,
   }) async {
     final response = await http.get(
-      Uri.parse('$_baseUrl/pokemon?offset=$offset&limit=$limit'),
+      Uri.parse('$_baseUrl/cards?page=$page&pageSize=$pageSize&orderBy=-set.releaseDate'),
+      headers: _headers,
     );
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
-      return List<Map<String, dynamic>>.from(data['results']);
+      final cards = data['data'] as List;
+      return cards.map((c) => PokemonModel.fromTcgJson(c as Map<String, dynamic>)).toList();
     }
-    throw Exception('Failed to load Pokemon list');
+    throw Exception('Failed to load cards (${response.statusCode})');
   }
 
-  /// Fetch detailed Pokemon data by ID
-  static Future<PokemonModel> getPokemonDetail(int id) async {
-    final response = await http.get(Uri.parse('$_baseUrl/pokemon/$id'));
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return PokemonModel.fromJson(data);
-    }
-    throw Exception('Failed to load Pokemon #$id');
-  }
-
-  /// Fetch detailed Pokemon data by name
-  static Future<PokemonModel> getPokemonByName(String name) async {
+  /// Fetch a specific card by ID (e.g. "swsh4-25")
+  static Future<PokemonModel> getCardDetail(String id) async {
     final response = await http.get(
-      Uri.parse('$_baseUrl/pokemon/${name.toLowerCase()}'),
+      Uri.parse('$_baseUrl/cards/$id'),
+      headers: _headers,
     );
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
-      return PokemonModel.fromJson(data);
+      return PokemonModel.fromTcgJson(data['data'] as Map<String, dynamic>);
     }
-    throw Exception('Pokemon "$name" not found');
+    throw Exception('Failed to load card $id (${response.statusCode})');
   }
 
-  /// Search Pokemon by name or retrieve list
-  static Future<List<PokemonModel>> searchPokemon(String query) async {
+  /// Search cards by name
+  static Future<List<PokemonModel>> searchCards(String query) async {
     if (query.isEmpty) return [];
 
-    // Try exact match first
-    try {
-      final pokemon = await getPokemonByName(query);
-      return [pokemon];
-    } catch (_) {
-      // Fall back to list search
+    final response = await http.get(
+      Uri.parse('$_baseUrl/cards?q=name:$query*&pageSize=20&orderBy=name'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      final cards = data['data'] as List;
+      return cards.map((c) => PokemonModel.fromTcgJson(c as Map<String, dynamic>)).toList();
     }
-
-    final list = await getPokemonList(limit: 150);
-    final matches = list
-        .where((p) => (p['name'] as String).contains(query.toLowerCase()))
-        .toList();
-
-    final results = <PokemonModel>[];
-    for (final match in matches.take(10)) {
-      final url = match['url'] as String;
-      final id = int.parse(url.split('/').where((s) => s.isNotEmpty).last);
-      try {
-        results.add(await getPokemonDetail(id));
-      } catch (_) {}
-    }
-    return results;
+    throw Exception('Failed to search cards (${response.statusCode})');
   }
 
-  /// Get multiple Pokemon details by IDs
-  static Future<List<PokemonModel>> getPokemonByIds(List<int> ids) async {
-    final results = <PokemonModel>[];
-    for (final id in ids) {
-      try {
-        results.add(await getPokemonDetail(id));
-      } catch (_) {}
+  /// Search cards by type
+  static Future<List<PokemonModel>> searchCardsByType(String type) async {
+    final response = await http.get(
+      Uri.parse('$_baseUrl/cards?q=types:$type&pageSize=20&orderBy=name'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      final cards = data['data'] as List;
+      return cards.map((c) => PokemonModel.fromTcgJson(c as Map<String, dynamic>)).toList();
     }
-    return results;
+    throw Exception('Failed to search by type (${response.statusCode})');
   }
 
-  /// Get exchange rates (using a free API)
+  /// Get realtime exchange rates from open.er-api.com (free, no key needed)
   static Future<Map<String, double>> getExchangeRates(String baseCurrency) async {
     try {
       final response = await http.get(
-        Uri.parse('https://api.exchangerate-data.com/v4/latest/$baseCurrency'),
+        Uri.parse('https://open.er-api.com/v6/latest/$baseCurrency'),
       );
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        final rates = Map<String, double>.from(
-          (data['rates'] as Map).map((k, v) => MapEntry(k, (v as num).toDouble())),
-        );
-        return rates;
+        if (data['result'] == 'success') {
+          final allRates = data['rates'] as Map<String, dynamic>;
+          // Only return currencies we care about
+          final filtered = <String, double>{};
+          for (final key in ['USD', 'IDR', 'JPY', 'EUR', 'GBP']) {
+            if (allRates.containsKey(key)) {
+              filtered[key] = (allRates[key] as num).toDouble();
+            }
+          }
+          return filtered;
+        }
       }
     } catch (_) {}
 

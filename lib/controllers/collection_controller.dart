@@ -12,6 +12,15 @@ class CollectionController extends ChangeNotifier {
   int get totalCount => _collection.length;
   int get favoriteCount => _collection.where((c) => c.isFavorite).length;
 
+  /// Total estimated value of collection
+  double get totalValue {
+    double total = 0;
+    for (final item in _collection) {
+      total += item.marketPrice ?? 0;
+    }
+    return total;
+  }
+
   void setUsername(String username) {
     _currentUsername = username;
     loadCollection();
@@ -26,11 +35,14 @@ class CollectionController extends ChangeNotifier {
     if (isInCollection(pokemon.id)) return;
 
     final item = CollectionModel(
-      pokemonId: pokemon.id,
+      cardId: pokemon.id,
       name: pokemon.displayName,
       imageUrl: pokemon.bestArtwork,
       types: pokemon.types,
       ownerUsername: _currentUsername,
+      rarity: pokemon.rarity,
+      setName: pokemon.setName,
+      marketPrice: pokemon.bestPrice > 0 ? pokemon.bestPrice : null,
     );
 
     await DatabaseService.addToCollection(item);
@@ -38,18 +50,18 @@ class CollectionController extends ChangeNotifier {
     loadCollection();
   }
 
-  Future<void> removePokemon(int pokemonId) async {
-    await DatabaseService.removeFromCollection(_currentUsername, pokemonId);
+  Future<void> removePokemon(String cardId) async {
+    await DatabaseService.removeFromCollection(_currentUsername, cardId);
     loadCollection();
   }
 
-  Future<void> toggleFavorite(int pokemonId) async {
-    await DatabaseService.toggleFavorite(_currentUsername, pokemonId);
+  Future<void> toggleFavorite(String cardId) async {
+    await DatabaseService.toggleFavorite(_currentUsername, cardId);
     loadCollection();
   }
 
-  bool isInCollection(int pokemonId) {
-    return DatabaseService.isInCollection(_currentUsername, pokemonId);
+  bool isInCollection(String cardId) {
+    return DatabaseService.isInCollection(_currentUsername, cardId);
   }
 
   List<CollectionModel> getRecentlyAdded([int count = 5]) {
@@ -63,6 +75,15 @@ class CollectionController extends ChangeNotifier {
       types.addAll(item.types);
     }
     return types;
+  }
+
+  /// Get unique rarities in collection
+  Set<String> get collectionRarities {
+    final rarities = <String>{};
+    for (final item in _collection) {
+      if (item.rarity != null) rarities.add(item.rarity!);
+    }
+    return rarities;
   }
 
   /// Filter collection by type

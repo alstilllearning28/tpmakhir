@@ -17,22 +17,25 @@ class CollectionModelAdapter extends TypeAdapter<CollectionModel> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return CollectionModel(
-      pokemonId: fields[0] as int,
+      cardId: fields[0] as String,
       name: fields[1] as String,
       imageUrl: fields[2] as String,
       types: (fields[3] as List).cast<String>(),
       ownerUsername: fields[5] as String,
       isFavorite: fields[6] as bool,
       addedAt: fields[4] as DateTime?,
+      rarity: fields[7] as String?,
+      setName: fields[8] as String?,
+      marketPrice: fields[9] as double?,
     );
   }
 
   @override
   void write(BinaryWriter writer, CollectionModel obj) {
     writer
-      ..writeByte(7)
+      ..writeByte(10)
       ..writeByte(0)
-      ..write(obj.pokemonId)
+      ..write(obj.cardId)
       ..writeByte(1)
       ..write(obj.name)
       ..writeByte(2)
@@ -44,7 +47,13 @@ class CollectionModelAdapter extends TypeAdapter<CollectionModel> {
       ..writeByte(5)
       ..write(obj.ownerUsername)
       ..writeByte(6)
-      ..write(obj.isFavorite);
+      ..write(obj.isFavorite)
+      ..writeByte(7)
+      ..write(obj.rarity)
+      ..writeByte(8)
+      ..write(obj.setName)
+      ..writeByte(9)
+      ..write(obj.marketPrice);
   }
 
   @override

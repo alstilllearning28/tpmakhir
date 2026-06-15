@@ -7,12 +7,11 @@ import 'package:pokedexapp/controllers/pokemon_controller.dart';
 import 'package:pokedexapp/controllers/collection_controller.dart';
 import 'package:pokedexapp/controllers/sensor_controller.dart';
 import 'package:pokedexapp/services/ai_service.dart';
-import 'package:pokedexapp/models/pokemon_model.dart';
 
 class DetailCardPage extends StatefulWidget {
-  final int pokemonId;
+  final String cardId;
 
-  const DetailCardPage({super.key, required this.pokemonId});
+  const DetailCardPage({super.key, required this.cardId});
 
   @override
   State<DetailCardPage> createState() => _DetailCardPageState();
@@ -26,7 +25,7 @@ class _DetailCardPageState extends State<DetailCardPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<PokemonController>().getPokemonDetail(widget.pokemonId);
+      context.read<PokemonController>().getPokemonDetail(widget.cardId);
       context.read<SensorController>().startGyroscope();
     });
   }
@@ -39,11 +38,11 @@ class _DetailCardPageState extends State<DetailCardPage> {
           if (ctrl.isLoading || ctrl.selectedPokemon == null) {
             return const Center(child: CircularProgressIndicator());
           }
-          final pokemon = ctrl.selectedPokemon!;
+          final card = ctrl.selectedPokemon!;
           return CustomScrollView(
             slivers: [
-              _buildAppBar(pokemon, sensor),
-              SliverToBoxAdapter(child: _buildContent(pokemon, sensor)),
+              _buildAppBar(card, sensor),
+              SliverToBoxAdapter(child: _buildContent(card)),
             ],
           );
         },
@@ -51,9 +50,9 @@ class _DetailCardPageState extends State<DetailCardPage> {
     );
   }
 
-  Widget _buildAppBar(PokemonModel pokemon, SensorController sensor) {
+  Widget _buildAppBar(dynamic card, SensorController sensor) {
     return SliverAppBar(
-      expandedHeight: 350,
+      expandedHeight: 400,
       pinned: true,
       backgroundColor: AppTheme.surface,
       leading: IconButton(
@@ -91,15 +90,15 @@ class _DetailCardPageState extends State<DetailCardPage> {
               ),
               Center(
                 child: Hero(
-                  tag: 'pokemon_${pokemon.id}',
+                  tag: 'card_${card.id}',
                   child: CachedNetworkImage(
-                    imageUrl: pokemon.bestArtwork,
-                    height: 250,
+                    imageUrl: card.imageLarge.isNotEmpty ? card.imageLarge : card.imageSmall,
+                    height: 320,
                     fit: BoxFit.contain,
                   ),
                 ),
               ),
-              if (pokemon.types.isNotEmpty)
+              if (card.rarity != null)
                 Positioned(
                   top: 100,
                   right: 16,
@@ -110,7 +109,7 @@ class _DetailCardPageState extends State<DetailCardPage> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      pokemon.types.first.toUpperCase(),
+                      card.rarity!.toUpperCase(),
                       style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.black),
                     ),
                   ),
@@ -122,15 +121,16 @@ class _DetailCardPageState extends State<DetailCardPage> {
     );
   }
 
-  Widget _buildContent(PokemonModel pokemon, SensorController sensor) {
+  Widget _buildContent(dynamic card) {
     final collectionCtrl = context.read<CollectionController>();
-    final isCollected = collectionCtrl.isInCollection(pokemon.id);
+    final isCollected = collectionCtrl.isInCollection(card.id);
 
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Add to collection button
           Row(
             children: [
               Expanded(
@@ -138,7 +138,7 @@ class _DetailCardPageState extends State<DetailCardPage> {
                   onPressed: isCollected
                       ? null
                       : () {
-                          collectionCtrl.addPokemon(pokemon);
+                          collectionCtrl.addPokemon(card);
                           setState(() {});
                         },
                   icon: Icon(isCollected ? Icons.check_circle : Icons.add_circle),
@@ -153,6 +153,8 @@ class _DetailCardPageState extends State<DetailCardPage> {
             ],
           ),
           const SizedBox(height: 24),
+
+          // Card Info
           GlassCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,49 +162,109 @@ class _DetailCardPageState extends State<DetailCardPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(pokemon.displayName, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
-                        Text(pokemon.paddedId, style: TextStyle(color: AppTheme.onSurfaceVariant)),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(card.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${card.setName} · ${card.paddedId}',
+                            style: TextStyle(color: AppTheme.onSurfaceVariant, fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text('Total Stats', style: TextStyle(fontSize: 12, color: AppTheme.onSurfaceVariant)),
-                        Text('${pokemon.totalStats}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: AppTheme.primary)),
-                      ],
-                    ),
+                    if (card.bestPrice > 0)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text('Market', style: TextStyle(fontSize: 11, color: AppTheme.onSurfaceVariant)),
+                          Text(
+                            card.priceDisplay,
+                            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppTheme.primary),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
                 const SizedBox(height: 16),
                 Divider(color: AppTheme.outlineVariant.withValues(alpha: 0.3)),
                 const SizedBox(height: 16),
-                _buildStatRow('HP', pokemon.hp, 255, AppTheme.tertiary),
-                _buildStatRow('Attack', pokemon.attack, 255, Colors.redAccent),
-                _buildStatRow('Defense', pokemon.defense, 255, Colors.blueAccent),
-                _buildStatRow('Sp. Atk', pokemon.specialAttack, 255, Colors.purpleAccent),
-                _buildStatRow('Sp. Def', pokemon.specialDefense, 255, Colors.greenAccent),
-                _buildStatRow('Speed', pokemon.speed, 255, Colors.orangeAccent),
+                _buildInfoRow('Supertype', card.supertype),
+                if (card.subtypes.isNotEmpty)
+                  _buildInfoRow('Subtypes', card.subtypes.join(', ')),
+                if (card.hp != null)
+                  _buildInfoRow('HP', card.hp!),
+                if (card.types.isNotEmpty)
+                  _buildInfoRow('Types', card.types.join(', ')),
+                if (card.rarity != null)
+                  _buildInfoRow('Rarity', card.rarity!),
+                if (card.artist != null)
+                  _buildInfoRow('Artist', card.artist!),
+                _buildInfoRow('Set', card.setName),
+                _buildInfoRow('Series', card.setSeries),
+                if (card.evolvesFrom != null)
+                  _buildInfoRow('Evolves From', card.evolvesFrom!),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          GlassCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Detail', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 16),
-                _buildInfoRow('Types', pokemon.types.join(', ')),
-                _buildInfoRow('Height', '${pokemon.height} m'),
-                _buildInfoRow('Weight', '${pokemon.weight} kg'),
-                _buildInfoRow('Abilities', pokemon.abilities.join(', ')),
-              ],
+
+          // Price Details
+          if (card.lowPrice != null || card.midPrice != null || card.highPrice != null)
+            GlassCard(
+              borderColor: AppTheme.tertiary.withValues(alpha: 0.2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.attach_money, color: AppTheme.tertiary, size: 20),
+                      SizedBox(width: 6),
+                      Text('TCGPlayer Prices', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      if (card.lowPrice != null)
+                        Expanded(child: _buildPriceChip('Low', card.lowPrice!, Colors.greenAccent)),
+                      if (card.midPrice != null)
+                        Expanded(child: _buildPriceChip('Mid', card.midPrice!, AppTheme.primary)),
+                      if (card.highPrice != null)
+                        Expanded(child: _buildPriceChip('High', card.highPrice!, Colors.orangeAccent)),
+                      if (card.marketPrice != null)
+                        Expanded(child: _buildPriceChip('Market', card.marketPrice!, AppTheme.tertiary)),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
           const SizedBox(height: 16),
+
+          // Flavor text
+          if (card.flavorText != null)
+            GlassCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Flavor Text', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  Text(
+                    card.flavorText!,
+                    style: TextStyle(
+                      color: AppTheme.onSurfaceVariant,
+                      fontStyle: FontStyle.italic,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+
+          // AI Info
           GlassCard(
             borderColor: AppTheme.primary.withValues(alpha: 0.3),
             child: Column(
@@ -212,7 +274,7 @@ class _DetailCardPageState extends State<DetailCardPage> {
                   children: [
                     const Icon(Icons.auto_awesome, color: AppTheme.primary),
                     const SizedBox(width: 8),
-                    const Text('AI Pokédex', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    const Text('AI Card Info', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                     const Spacer(),
                     if (_aiLoading) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                   ],
@@ -239,24 +301,21 @@ class _DetailCardPageState extends State<DetailCardPage> {
     );
   }
 
-  Widget _buildStatRow(String label, int value, int max, Color color) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+  Widget _buildPriceChip(String label, double price, Color color) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
         children: [
-          SizedBox(width: 70, child: Text(label, style: TextStyle(color: AppTheme.onSurfaceVariant, fontSize: 13))),
-          SizedBox(width: 40, child: Text('$value', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
-          const SizedBox(width: 8),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: value / max,
-                backgroundColor: AppTheme.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation(color),
-                minHeight: 6,
-              ),
-            ),
+          Text(label, style: TextStyle(fontSize: 10, color: AppTheme.onSurfaceVariant)),
+          const SizedBox(height: 2),
+          Text(
+            '\$${price.toStringAsFixed(2)}',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color),
           ),
         ],
       ),
@@ -270,7 +329,7 @@ class _DetailCardPageState extends State<DetailCardPage> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: TextStyle(color: AppTheme.onSurfaceVariant)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w500)),
+          Flexible(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w500), textAlign: TextAlign.end)),
         ],
       ),
     );

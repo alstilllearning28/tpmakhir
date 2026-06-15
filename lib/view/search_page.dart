@@ -19,7 +19,7 @@ class _SearchPageState extends State<SearchPage> {
   final _searchController = TextEditingController();
   String _selectedFilter = 'All';
 
-  final List<String> _filters = ['All', 'Fire', 'Water', 'Grass', 'Electric', 'Psychic', 'Dragon'];
+  final List<String> _filters = ['All', 'Fire', 'Water', 'Grass', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal', 'Dragon', 'Colorless'];
 
   @override
   void initState() {
@@ -62,7 +62,7 @@ class _SearchPageState extends State<SearchPage> {
       ),
       child: Row(
         children: [
-          Text('Pokedex', style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: AppTheme.primary, fontWeight: FontWeight.w700)),
+          Text('Pokédex', style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: AppTheme.primary, fontWeight: FontWeight.w700)),
           const Spacer(),
           IconButton(onPressed: () {}, icon: const Icon(Icons.notifications_outlined, color: AppTheme.primary)),
         ],
@@ -82,7 +82,7 @@ class _SearchPageState extends State<SearchPage> {
             icon: const Icon(Icons.document_scanner, color: AppTheme.primary),
             onPressed: () => Navigator.pushNamed(context, AppRoutes.scan),
           ),
-          hintText: 'Search Pokémon by name...',
+          hintText: 'Search TCG cards by name...',
           filled: true,
           fillColor: AppTheme.surfaceContainerLow,
           border: OutlineInputBorder(
@@ -179,7 +179,7 @@ class _SearchPageState extends State<SearchPage> {
               if (index >= filteredList.length) {
                 return const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(strokeWidth: 2)));
               }
-              return _buildPokemonCard(filteredList[index]);
+              return _buildCardTile(filteredList[index]);
             },
           ),
         );
@@ -187,40 +187,69 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  Widget _buildPokemonCard(PokemonModel pokemon) {
+  Widget _buildCardTile(PokemonModel card) {
     return GestureDetector(
-      onTap: () => Navigator.pushNamed(context, AppRoutes.detail, arguments: pokemon.id),
+      onTap: () => Navigator.pushNamed(context, AppRoutes.detail, arguments: card.id),
       child: GlassCard(
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
+            // Card thumbnail (TCG card aspect ratio)
             Container(
-              width: 64,
-              height: 80,
+              width: 60,
+              height: 84,
               decoration: BoxDecoration(
                 color: AppTheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: CachedNetworkImage(imageUrl: pokemon.bestArtwork, fit: BoxFit.contain),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: CachedNetworkImage(
+                  imageUrl: card.imageSmall,
+                  fit: BoxFit.cover,
+                  placeholder: (_, _) => const Center(
+                    child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primary)),
+                  ),
+                  errorWidget: (_, _, _) => const Icon(Icons.style, color: AppTheme.outline, size: 24),
+                ),
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(pokemon.displayName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                  Text(pokemon.paddedId, style: TextStyle(color: AppTheme.onSurfaceVariant, fontSize: 14)),
-                  const SizedBox(height: 8),
+                  Text(card.displayName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${card.setName} · ${card.paddedId}',
+                    style: TextStyle(color: AppTheme.onSurfaceVariant, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
-                    children: pokemon.types.map((t) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(t.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, letterSpacing: 0.5)),
-                    )).toList(),
+                    children: [
+                      if (card.rarity != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppTheme.secondaryFixedDim.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            card.rarity!,
+                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: AppTheme.secondaryFixedDim),
+                          ),
+                        ),
+                      ...card.types.map((t) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(t.toUpperCase(), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w500, letterSpacing: 0.5)),
+                      )),
+                    ],
                   ),
                 ],
               ),
@@ -228,9 +257,13 @@ class _SearchPageState extends State<SearchPage> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('HP ${pokemon.hp}', style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w700)),
+                if (card.hp != null)
+                  Text('HP ${card.hp}', style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('ATK ${pokemon.attack}', style: TextStyle(color: AppTheme.tertiary, fontSize: 12)),
+                Text(
+                  card.priceDisplay,
+                  style: TextStyle(color: AppTheme.tertiary, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ],
             ),
           ],

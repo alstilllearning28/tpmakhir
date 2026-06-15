@@ -150,7 +150,7 @@ class CollectionPage extends StatelessWidget {
   Widget _buildCardItem(BuildContext context, CollectionController ctrl, int index) {
     final item = ctrl.collection[index];
     return GestureDetector(
-      onTap: () => Navigator.pushNamed(context, AppRoutes.detail, arguments: item.pokemonId),
+      onTap: () => Navigator.pushNamed(context, AppRoutes.detail, arguments: item.cardId),
       child: GlassCard(
         padding: EdgeInsets.zero,
         child: Column(
@@ -190,7 +190,7 @@ class CollectionPage extends StatelessWidget {
                     top: 8,
                     left: 8,
                     child: GestureDetector(
-                      onTap: () => ctrl.toggleFavorite(item.pokemonId),
+                      onTap: () => ctrl.toggleFavorite(item.cardId),
                       child: Icon(
                         item.isFavorite ? Icons.favorite : Icons.favorite_border,
                         color: item.isFavorite ? Colors.redAccent : AppTheme.outline,

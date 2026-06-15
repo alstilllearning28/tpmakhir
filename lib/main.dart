@@ -6,6 +6,7 @@ import 'controllers/pokemon_controller.dart';
 import 'controllers/collection_controller.dart';
 import 'controllers/sensor_controller.dart';
 import 'controllers/currency_controller.dart';
+import 'controllers/event_controller.dart';
 import 'services/database_service.dart';
 import 'services/notification_service.dart';
 import 'view/widgets/app_theme.dart';
@@ -14,9 +15,15 @@ import 'routes/app_routes.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  // Initialize background services
+  // Initialize database (required before app starts)
   await DatabaseService.init();
-  await NotificationService.init();
+  
+  // Initialize notifications in try-catch so it won't block app startup
+  try {
+    await NotificationService.init();
+  } catch (e) {
+    debugPrint('NotificationService init failed: $e');
+  }
 
   runApp(const MyApp());
 }
@@ -45,6 +52,7 @@ class MyApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(create: (_) => SensorController()),
         ChangeNotifierProvider(create: (_) => CurrencyController()),
+        ChangeNotifierProvider(create: (_) => EventController()),
       ],
       child: MaterialApp(
         title: 'Poké-Card Portfolio',
@@ -52,9 +60,6 @@ class MyApp extends StatelessWidget {
         theme: AppTheme.darkTheme,
         initialRoute: '/',
         onGenerateRoute: AppRoutes.generateRoute,
-        routes: {
-          '/': (context) => const SessionSplashPage(),
-        },
       ),
     );
   }
