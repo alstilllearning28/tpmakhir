@@ -6,7 +6,7 @@ class ApiService {
   static const String _baseUrl = 'https://api.pokemontcg.io/v2';
 
   // TODO: Replace with your actual API key from https://dev.pokemontcg.io
-  static const String _apiKey = 'YOUR_API_KEY_HERE';
+  static const String _apiKey = '5d703ca1-059c-48a2-b839-1b8a12e32c5b';
 
   static Map<String, String> get _headers => {
         'X-Api-Key': _apiKey,
@@ -71,6 +71,45 @@ class ApiService {
       return cards.map((c) => PokemonModel.fromTcgJson(c as Map<String, dynamic>)).toList();
     }
     throw Exception('Failed to search by type (${response.statusCode})');
+  }
+
+  /// Fetch top cards ordered by highest market price (proxy for biggest price gains)
+  static Future<List<PokemonModel>> getTopCardsByPrice({int pageSize = 10}) async {
+    final response = await http.get(
+      Uri.parse('$_baseUrl/cards?q=tcgplayer.prices.holofoil.market:[5 TO *]&orderBy=-tcgplayer.prices.holofoil.market&pageSize=$pageSize'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      final cards = data['data'] as List;
+      return cards.map((c) => PokemonModel.fromTcgJson(c as Map<String, dynamic>)).toList();
+    }
+    // Fallback: try normal variant
+    final fallback = await http.get(
+      Uri.parse('$_baseUrl/cards?q=tcgplayer.prices.normal.market:[1 TO *]&orderBy=-tcgplayer.prices.normal.market&pageSize=$pageSize'),
+      headers: _headers,
+    );
+    if (fallback.statusCode == 200) {
+      final data = json.decode(fallback.body);
+      final cards = data['data'] as List;
+      return cards.map((c) => PokemonModel.fromTcgJson(c as Map<String, dynamic>)).toList();
+    }
+    throw Exception('Failed to load top cards');
+  }
+
+  /// Refresh price data for a specific card from API
+  static Future<PokemonModel?> refreshCardPrice(String cardId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$_baseUrl/cards/$cardId'),
+        headers: _headers,
+      );
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        return PokemonModel.fromTcgJson(data['data'] as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Get realtime exchange rates from open.er-api.com (free, no key needed)

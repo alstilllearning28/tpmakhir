@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:intl/intl.dart';
 import 'dart:io';
 
 import 'package:pokedexapp/view/widgets/app_theme.dart';
@@ -13,6 +12,7 @@ import 'package:pokedexapp/controllers/collection_controller.dart';
 import 'package:pokedexapp/controllers/sensor_controller.dart';
 import 'package:pokedexapp/controllers/currency_controller.dart';
 import 'package:pokedexapp/controllers/event_controller.dart';
+import 'package:pokedexapp/models/pokemon_model.dart';
 import 'package:pokedexapp/routes/app_routes.dart';
 
 class HomePage extends StatefulWidget {
@@ -28,6 +28,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   late AnimationController _chartController;
   late Animation<double> _chartAnimation;
   String _selectedCurrency = 'USD';
+
+  // Top Cards: collection cards with refreshed prices
+  List<PokemonModel> _collectionTopCards = [];
+  bool _isLoadingCollectionPrices = false;
 
   @override
   void initState() {
@@ -68,12 +72,19 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         pokemonCtrl.loadPokemon();
       }
 
+      // Load top gainers from API
+      pokemonCtrl.loadTopGainers();
+
+      // Refresh collection card prices from API
+      _refreshCollectionPrices();
+
       // Fetch realtime exchange rates
       currencyCtrl.fetchRates();
 
       // Shake to refresh
       sensorCtrl.onShake = () {
         pokemonCtrl.loadPokemon();
+        _refreshCollectionPrices();
       };
       sensorCtrl.startAccelerometer();
     });
@@ -116,6 +127,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     child: RefreshIndicator(
                       onRefresh: () async {
                         await context.read<PokemonController>().loadPokemon();
+                        context.read<PokemonController>().loadTopGainers();
+                        _refreshCollectionPrices();
                       },
                       color: AppTheme.primary,
                       child: SingleChildScrollView(
@@ -573,15 +586,39 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
+  // ─── REFRESH COLLECTION PRICES ─────────────────────────────
+  Future<void> _refreshCollectionPrices() async {
+    final collectionCtrl = context.read<CollectionController>();
+    final pokemonCtrl = context.read<PokemonController>();
+
+    if (collectionCtrl.collection.isEmpty) {
+      setState(() => _collectionTopCards = []);
+      return;
+    }
+
+    setState(() => _isLoadingCollectionPrices = true);
+
+    try {
+      final cardIds = collectionCtrl.collection.map((c) => c.cardId).toList();
+      final refreshed = await pokemonCtrl.refreshCollectionPrices(cardIds);
+      if (mounted) {
+        setState(() {
+          _collectionTopCards = refreshed;
+          _isLoadingCollectionPrices = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingCollectionPrices = false);
+      }
+    }
+  }
+
   // ─── RECENTLY ADDED CAROUSEL ──────────────────────────────
   Widget _buildRecentlyAdded() {
-    return Consumer2<CollectionController, PokemonController>(
-      builder: (context, collection, pokemonCtrl, _) {
+    return Consumer<CollectionController>(
+      builder: (context, collection, _) {
         final recentItems = collection.getRecentlyAdded(10);
-
-        // Fallback to pokemon list if collection is empty
-        final showPokemonFallback = recentItems.isEmpty;
-        final fallbackList = pokemonCtrl.pokemonList.take(10).toList();
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -593,37 +630,59 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   'Recently Added',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
-                GestureDetector(
-                  onTap: () => Navigator.pushNamed(context, AppRoutes.collection),
-                  child: const Text(
-                    'VIEW ALL',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.5,
-                      color: AppTheme.primary,
+                if (recentItems.isNotEmpty)
+                  GestureDetector(
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.collection),
+                    child: const Text(
+                      'VIEW ALL',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.5,
+                        color: AppTheme.primary,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 12),
-            if (pokemonCtrl.isLoading && fallbackList.isEmpty && recentItems.isEmpty)
-              const SizedBox(
-                height: 200,
-                child: Center(child: CircularProgressIndicator(color: AppTheme.primary)),
-              )
-            else if (showPokemonFallback && fallbackList.isEmpty)
-              SizedBox(
-                height: 200,
+            if (recentItems.isEmpty)
+              Container(
+                height: 160,
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceContainer,
+                  border: Border.all(
+                    color: AppTheme.outlineVariant.withValues(alpha: 0.2),
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Center(
-                  child: Text(
-                    'Belum ada kartu.\nTambahkan dari Search!',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
-                      fontSize: 13,
-                    ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.style_outlined,
+                        size: 40,
+                        color: AppTheme.onSurfaceVariant.withValues(alpha: 0.3),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Belum ada kartu di koleksi',
+                        style: TextStyle(
+                          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Cari & tambahkan kartu dari Search',
+                        style: TextStyle(
+                          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.35),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               )
@@ -632,34 +691,20 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 height: 210,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: showPokemonFallback ? fallbackList.length : recentItems.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemCount: recentItems.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
                   itemBuilder: (context, index) {
-                    if (showPokemonFallback) {
-                      final pokemon = fallbackList[index];
-                      return _buildCardItem(
-                        name: pokemon.displayName,
-                        imageUrl: pokemon.bestArtwork,
-                        badge: pokemon.types.isNotEmpty ? pokemon.types.first.toUpperCase() : '',
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.detail,
-                          arguments: pokemon.id,
-                        ),
-                      );
-                    } else {
-                      final item = recentItems[index];
-                      return _buildCardItem(
-                        name: item.name,
-                        imageUrl: item.imageUrl,
-                        badge: item.isFavorite ? '★ FAV' : (item.rarity ?? ''),
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.detail,
-                          arguments: item.cardId,
-                        ),
-                      );
-                    }
+                    final item = recentItems[index];
+                    return _buildCardItem(
+                      name: item.name,
+                      imageUrl: item.imageUrl,
+                      badge: item.isFavorite ? '★ FAV' : (item.rarity ?? ''),
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        AppRoutes.detail,
+                        arguments: item.cardId,
+                      ),
+                    );
                   },
                 ),
               ),
@@ -755,15 +800,27 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
-  // ─── TOP GAINERS / ALL POKEMON LIST ──────────────────────
+  // ─── TOP GAINERS / PRICE INCREASE ──────────────────────────
   Widget _buildTopGainers() {
-    return Consumer<PokemonController>(
-      builder: (context, ctrl, _) {
-        if (ctrl.isLoading && ctrl.pokemonList.isEmpty) {
-          return const SizedBox.shrink();
+    return Consumer2<CollectionController, PokemonController>(
+      builder: (context, collection, pokemonCtrl, _) {
+        // Determine data source: collection cards with refreshed prices, or API top cards
+        final hasCollection = collection.collection.isNotEmpty;
+        final bool isLoading = hasCollection
+            ? _isLoadingCollectionPrices
+            : pokemonCtrl.isLoadingTopGainers;
+
+        List<PokemonModel> displayList;
+        if (hasCollection) {
+          // Use collection cards with refreshed realtime prices, sorted by highest price
+          displayList = _collectionTopCards.take(5).toList();
+        } else {
+          // Use API top cards by highest price
+          displayList = pokemonCtrl.topGainers.take(5).toList();
         }
 
-        final displayList = ctrl.pokemonList.take(5).toList();
+        final String badgeText = hasCollection ? 'MY COLLECTION' : 'TRENDING';
+        final Color badgeColor = hasCollection ? AppTheme.tertiary : AppTheme.primary;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -778,25 +835,87 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
+                    color: badgeColor.withValues(alpha: 0.1),
                     border: Border.all(
-                      color: AppTheme.outlineVariant.withValues(alpha: 0.3),
+                      color: badgeColor.withValues(alpha: 0.3),
                     ),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: Text(
-                    'POPULAR',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.5,
-                      color: AppTheme.onSurfaceVariant.withValues(alpha: 0.7),
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.trending_up,
+                        size: 10,
+                        color: badgeColor,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5,
+                          color: badgeColor,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            ...displayList.map((pokemon) => Padding(
+            if (isLoading && displayList.isEmpty)
+              ...List.generate(3, (_) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Center(
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppTheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ))
+            else if (displayList.isEmpty)
+              Container(
+                height: 100,
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceContainer,
+                  border: Border.all(
+                    color: AppTheme.outlineVariant.withValues(alpha: 0.2),
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Center(
+                  child: Text(
+                    'Memuat data harga...',
+                    style: TextStyle(
+                      color: AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              )
+            else
+              ...displayList.asMap().entries.map((entry) {
+                final index = entry.key;
+                final pokemon = entry.value;
+                // Calculate price gain indicator
+                final priceGain = pokemon.bestPrice > 0 && pokemon.lowPrice != null && pokemon.lowPrice! > 0
+                    ? ((pokemon.bestPrice - pokemon.lowPrice!) / pokemon.lowPrice! * 100)
+                    : 0.0;
+
+                return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Material(
                     color: Colors.transparent,
@@ -812,12 +931,30 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         decoration: BoxDecoration(
                           color: AppTheme.surfaceContainer,
                           border: Border.all(
-                            color: AppTheme.outlineVariant.withValues(alpha: 0.3),
+                            color: index == 0
+                                ? AppTheme.tertiary.withValues(alpha: 0.3)
+                                : AppTheme.outlineVariant.withValues(alpha: 0.3),
                           ),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Row(
                           children: [
+                            // Rank number
+                            SizedBox(
+                              width: 24,
+                              child: Text(
+                                '${index + 1}',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: index < 3
+                                      ? AppTheme.tertiary
+                                      : AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
                             // Thumbnail
                             Container(
                               width: 44,
@@ -831,8 +968,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                                 child: CachedNetworkImage(
                                   imageUrl: pokemon.bestArtwork,
                                   fit: BoxFit.cover,
-                                  placeholder: (_, _) => const SizedBox.shrink(),
-                                  errorWidget: (_, _, _) => const Icon(
+                                  placeholder: (_, __) => const SizedBox.shrink(),
+                                  errorWidget: (_, __, ___) => const Icon(
                                     Icons.catching_pokemon,
                                     color: AppTheme.outline,
                                     size: 20,
@@ -841,7 +978,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                               ),
                             ),
                             const SizedBox(width: 12),
-                            // Name & types
+                            // Name & rarity
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -852,21 +989,25 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
                                     ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    pokemon.types.join(' · ').toUpperCase(),
+                                    pokemon.rarity ?? pokemon.types.join(' · ').toUpperCase(),
                                     style: TextStyle(
                                       fontSize: 9,
                                       fontWeight: FontWeight.w500,
                                       letterSpacing: 0.5,
                                       color: AppTheme.onSurfaceVariant.withValues(alpha: 0.7),
                                     ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
                             ),
-                            // Stats indicator
+                            // Price & gain
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
@@ -878,23 +1019,44 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.arrow_drop_up,
-                                      size: 16,
-                                      color: AppTheme.tertiary,
-                                    ),
-                                    Text(
-                                      pokemon.rarity ?? pokemon.paddedId,
-                                      style: const TextStyle(
-                                        fontSize: 11,
+                                if (priceGain > 0)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.arrow_drop_up,
+                                        size: 16,
                                         color: AppTheme.tertiary,
                                       ),
-                                    ),
-                                  ],
-                                ),
+                                      Text(
+                                        '+${priceGain.toStringAsFixed(1)}%',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTheme.tertiary,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.remove,
+                                        size: 12,
+                                        color: AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Text(
+                                        pokemon.setName,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                               ],
                             ),
                           ],
@@ -902,7 +1064,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                       ),
                     ),
                   ),
-                )),
+                );
+              }),
             // View All button
             Center(
               child: TextButton(

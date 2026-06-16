@@ -1,10 +1,13 @@
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../models/collection_model.dart';
+import '../models/graded_card_model.dart';
 
 class DatabaseService {
   static const String userBoxName = 'users';
   static const String collectionBoxName = 'collections';
+  static const String _gradedCardsKey = 'graded_cards';
 
   static Future<void> init() async {
     await Hive.initFlutter();
@@ -92,5 +95,40 @@ class DatabaseService {
     return collectionBox.values
         .where((c) => c.ownerUsername == username && c.isFavorite)
         .length;
+  }
+
+  // --- Graded Card Operations (SharedPreferences + JSON) ---
+  static Future<List<GradedCardModel>> _getAllGradedCards() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = prefs.getString(_gradedCardsKey) ?? '';
+    return GradedCardModel.listFromJson(jsonStr);
+  }
+
+  static Future<void> _saveAllGradedCards(List<GradedCardModel> cards) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_gradedCardsKey, GradedCardModel.listToJson(cards));
+  }
+
+  static Future<void> saveGradedCard(GradedCardModel card) async {
+    final cards = await _getAllGradedCards();
+    // Remove existing with same id if updating
+    cards.removeWhere((c) => c.id == card.id);
+    cards.add(card);
+    await _saveAllGradedCards(cards);
+  }
+
+  static Future<List<GradedCardModel>> getGradedCards(
+      String username, String cardId) async {
+    final cards = await _getAllGradedCards();
+    return cards
+        .where((c) => c.ownerUsername == username && c.cardId == cardId)
+        .toList()
+      ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+  }
+
+  static Future<void> removeGradedCard(String id) async {
+    final cards = await _getAllGradedCards();
+    cards.removeWhere((c) => c.id == id);
+    await _saveAllGradedCards(cards);
   }
 }
