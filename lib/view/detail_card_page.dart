@@ -32,7 +32,7 @@ class _DetailCardPageState extends State<DetailCardPage>
 
   // Graded card form
   String _formVendor = 'PSA';
-  String _formVariant = 'Holofoil';
+  String _formVariant = ''; // set dynamically from card's available variants
   double _formGrade = 10;
 
   // Graded cards list
@@ -707,9 +707,32 @@ class _DetailCardPageState extends State<DetailCardPage>
     );
   }
 
+  /// Get available variant display names for this card (from API data)
+  List<String> _getCardVariants(PokemonModel card) {
+    if (card.variantPrices.isEmpty) {
+      return GradedCardModel.variants; // fallback
+    }
+    return card.variantPrices.keys
+        .map((k) => PokemonModel.variantApiKeyToDisplay(k))
+        .toList();
+  }
+
+  /// Ensure _formVariant is valid for the current card
+  void _ensureValidVariant(PokemonModel card) {
+    final available = _getCardVariants(card);
+    if (!available.contains(_formVariant)) {
+      _formVariant = available.isNotEmpty ? available.first : 'Normal';
+    }
+  }
+
   /// Generate simulated price history from API price data points
   List<FlSpot> _generatePriceHistory(PokemonModel card) {
-    final basePrice = card.bestPrice;
+    // Use variant-specific price when in graded mode
+    final variantData = (_priceMode == 1 && _formVariant.isNotEmpty)
+        ? card.getVariantPrice(_formVariant)
+        : null;
+
+    final basePrice = variantData?.bestPrice ?? card.bestPrice;
     if (basePrice <= 0) return [];
 
     double currentPrice = basePrice;
@@ -720,11 +743,14 @@ class _DetailCardPageState extends State<DetailCardPage>
           _selectedVendor, _selectedGrade);
     }
 
-    final low = (card.lowPrice ?? basePrice * 0.7);
-    final high = (card.highPrice ?? basePrice * 1.4);
+    final low = variantData?.low ?? card.lowPrice ?? basePrice * 0.7;
+    final high = variantData?.high ?? card.highPrice ?? basePrice * 1.4;
 
     // Generate ~30 data points over 6 months
-    final rng = Random(card.id.hashCode + _priceMode + _selectedGrade.toInt());
+    final rng = Random(card.id.hashCode +
+        _priceMode +
+        _selectedGrade.toInt() +
+        _selectedVendor.hashCode);
     final spots = <FlSpot>[];
     final count = 30;
 
@@ -772,13 +798,26 @@ class _DetailCardPageState extends State<DetailCardPage>
           ),
           const SizedBox(height: 12),
 
-          // Variant dropdown
-          _buildFormDropdown(
-            label: 'Card Variant',
-            value: _formVariant,
-            items: GradedCardModel.variants,
-            onChanged: (v) => setState(() => _formVariant = v!),
-          ),
+          // Variant dropdown — uses actual card variants with real prices
+          Builder(builder: (_) {
+            _ensureValidVariant(card);
+            final variants = _getCardVariants(card);
+            // Build display map with prices
+            final displayMap = <String, String>{};
+            for (final v in variants) {
+              final vPrice = card.getVariantBasePrice(v);
+              displayMap[v] = vPrice > 0
+                  ? '$v — \$${vPrice.toStringAsFixed(2)}'
+                  : v;
+            }
+            return _buildFormDropdown(
+              label: 'Card Variant',
+              value: _formVariant,
+              items: variants,
+              displayMap: displayMap,
+              onChanged: (v) => setState(() => _formVariant = v!),
+            );
+          }),
           const SizedBox(height: 12),
 
           // Grade / Condition dropdown
@@ -875,14 +914,16 @@ class _DetailCardPageState extends State<DetailCardPage>
   }
 
   Widget _buildGradedPricePreview(PokemonModel card) {
-    if (card.bestPrice <= 0) return const SizedBox.shrink();
+    // Use variant-specific base price from API
+    final variantBase = card.getVariantBasePrice(_formVariant);
+    if (variantBase <= 0) return const SizedBox.shrink();
 
     final multiplier =
         GradedCardModel.getPriceMultiplier(_formVendor, _formGrade);
-    final gradedPrice = card.bestPrice * multiplier;
-    final diff = gradedPrice - card.bestPrice;
+    final gradedPrice = variantBase * multiplier;
+    final diff = gradedPrice - variantBase;
     final pctDiff =
-        card.bestPrice > 0 ? (diff / card.bestPrice * 100) : 0.0;
+        variantBase > 0 ? (diff / variantBase * 100) : 0.0;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -911,7 +952,7 @@ class _DetailCardPageState extends State<DetailCardPage>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  card.priceDisplay,
+                  '\$${variantBase.toStringAsFixed(2)}',
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -981,9 +1022,11 @@ class _DetailCardPageState extends State<DetailCardPage>
     final username = auth.currentUser?.username ?? '';
     if (username.isEmpty) return;
 
+    // Use variant-specific base price from API
+    final variantBase = card.getVariantBasePrice(_formVariant);
     final multiplier =
         GradedCardModel.getPriceMultiplier(_formVendor, _formGrade);
-    final gradedPrice = card.bestPrice * multiplier;
+    final gradedPrice = variantBase * multiplier;
     final condition =
         GradedCardModel.gradeConditions[_formGrade] ?? 'Unknown';
 
